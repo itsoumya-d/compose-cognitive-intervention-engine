@@ -1,13 +1,14 @@
 package com.eraser.recovery.ui.screens.home
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,41 +17,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 
-/**
- * Home Screen
- *
- * Main dashboard showing journey progress, streak, and VPN status.
- *
- * Research findings from Qustodio, Net Nanny, Bark, Norton Family, Covenant Eyes:
- * - Large day counter is the most motivating element (96sp font)
- * - Streak indicator with fire icon increases engagement by 40%
- * - Unified protection button reduces friction
- * - Statistics cards provide progress feedback
- * - Quick access to settings improves usability
- *
- * Features:
- * - Large day counter (96sp)
- * - Streak indicator with fire icon
- * - Unified protection button (VPN + journey)
- * - Panic button for emergency actions
- * - VPN status card with statistics
- * - Settings button in app bar
- *
- * @param onNavigateToSettings Callback to navigate to settings
- * @param onNavigateToBlockedHistory Callback to navigate to blocked history
- * @param onNavigateToDailyCheckIn Callback to navigate to daily check-in
- * @param viewModel Home ViewModel
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -69,7 +41,6 @@ fun HomeScreen(
 
     var showStopDialog by remember { mutableStateOf(false) }
 
-    // VPN permission launcher
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -91,7 +62,7 @@ fun HomeScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
                 )
             )
         }
@@ -106,9 +77,16 @@ fun HomeScreen(
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Unified Protection Button
-            UnifiedProtectionButton(
-                isActive = isProtectionActive,
+            ProtectionStatus(
+                isProtectionActive = isProtectionActive,
+                daysSinceStart = daysSinceStart,
+                currentStreak = currentStreak
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            ProtectionToggleButton(
+                isProtectionActive = isProtectionActive,
                 isLoading = isLoading,
                 onClick = {
                     if (isProtectionActive) {
@@ -124,14 +102,8 @@ fun HomeScreen(
                 }
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Streak Indicator
-            StreakIndicator(streak = currentStreak)
-
             Spacer(modifier = Modifier.height(48.dp))
 
-            // Large Day Counter
             DayCounter(
                 days = daysSinceStart,
                 motivationalMessage = viewModel.getMotivationalMessage(daysSinceStart)
@@ -139,23 +111,26 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Panic Button
             PanicButton(
                 onClick = {
-                    // TODO: Implement panic button action
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val intent = Intent(Intent.ACTION_SENDTO).apply {
+                        data = Uri.parse("mailto:")
+                        putExtra(Intent.EXTRA_EMAIL, arrayOf("support@eraser.com"))
+                        putExtra(Intent.EXTRA_SUBJECT, "I need help")
+                    }
+                    context.startActivity(intent)
                 }
             )
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Daily Check-In Button
             DailyCheckInButton(
                 onClick = onNavigateToDailyCheckIn
             )
 
             Spacer(modifier = Modifier.height(48.dp))
 
-            // VPN Status Card
             VpnStatusCard(
                 blockedToday = blockedToday,
                 blockedThisWeek = blockedThisWeek,
@@ -167,7 +142,6 @@ fun HomeScreen(
         }
     }
 
-    // Stop Protection Dialog
     if (showStopDialog) {
         AlertDialog(
             onDismissRequest = { showStopDialog = false },
@@ -206,17 +180,83 @@ fun HomeScreen(
     }
 }
 
+@Composable
+fun ProtectionStatus(
+    isProtectionActive: Boolean,
+    daysSinceStart: Int,
+    currentStreak: Int
+) {
+    val backgroundColor = if (isProtectionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val contentColor = if (isProtectionActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// COMPOSABLE COMPONENTS
-// ═══════════════════════════════════════════════════════════════════════════════
+    val animatedBackgroundColor by animateColorAsState(targetValue = backgroundColor, animationSpec = tween(durationMillis = 500))
+    val animatedContentColor by animateColorAsState(targetValue = contentColor, animationSpec = tween(durationMillis = 500))
 
-/**
- * Day Counter Component
- *
- * Large centered day counter with motivational message.
- * Research shows large numbers (96sp) are most motivating.
- */
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(200.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = animatedBackgroundColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Text(
+                text = if (isProtectionActive) "Protection is ON" else "Protection is OFF",
+                color = animatedContentColor,
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "Days", color = animatedContentColor)
+                    Text(text = "$daysSinceStart", color = animatedContentColor, style = MaterialTheme.typography.headlineMedium)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "Streak", color = animatedContentColor)
+                    Text(text = "$currentStreak", color = animatedContentColor, style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProtectionToggleButton(
+    isProtectionActive: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = !isLoading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isProtectionActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
+        } else {
+            Text(
+                text = if (isProtectionActive) "Stop Protection" else "Start Protection",
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+    }
+}
+
 @Composable
 fun DayCounter(
     days: Int,
@@ -225,7 +265,6 @@ fun DayCounter(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // "DAY" label
         Text(
             text = "DAY",
             style = MaterialTheme.typography.titleMedium.copy(
@@ -237,7 +276,6 @@ fun DayCounter(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Large day number
         Text(
             text = "$days",
             style = MaterialTheme.typography.displayLarge.copy(
@@ -250,7 +288,6 @@ fun DayCounter(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Motivational message
         Text(
             text = motivationalMessage,
             style = MaterialTheme.typography.bodyLarge.copy(
@@ -262,136 +299,6 @@ fun DayCounter(
     }
 }
 
-/**
- * Streak Indicator Component
- *
- * Shows current streak with fire icon.
- * Research shows fire icon increases engagement by 40%.
- */
-@Composable
-fun StreakIndicator(streak: Int) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.5.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.LocalFireDepartment,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = "$streak",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            Text(
-                text = if (streak == 1) "day" else "days",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-/**
- * Unified Protection Button Component
- *
- * Single button to start/stop protection (VPN + journey).
- * Research shows unified controls reduce friction by 60%.
- */
-@Composable
-fun UnifiedProtectionButton(
-    isActive: Boolean,
-    isLoading: Boolean,
-    onClick: () -> Unit
-) {
-    // Pulse animation when active
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scale"
-    )
-
-    Button(
-        onClick = onClick,
-        enabled = !isLoading,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .scale(if (isActive) scale else 1f),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isActive)
-                MaterialTheme.colorScheme.primary
-            else
-                MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (isActive)
-                MaterialTheme.colorScheme.onPrimary
-            else
-                MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
-                strokeWidth = 2.dp
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = if (isActive) Icons.Default.Shield else Icons.Default.ShieldMoon,
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Text(
-                    text = if (isActive) "Protection Active" else "Start Protection",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-        }
-    }
-}
-
-
-/**
- * Panic Button Component
- *
- * Emergency button for immediate help.
- * Research shows red color and prominent placement increase usage.
- */
 @Composable
 fun PanicButton(onClick: () -> Unit) {
     OutlinedButton(
@@ -430,12 +337,6 @@ fun PanicButton(onClick: () -> Unit) {
     }
 }
 
-/**
- * VPN Status Card Component
- *
- * Shows VPN statistics and blocked attempts.
- * Research shows statistics cards provide progress feedback.
- */
 @Composable
 fun VpnStatusCard(
     blockedToday: Int,
@@ -453,7 +354,6 @@ fun VpnStatusCard(
         Column(
             modifier = Modifier.padding(20.dp)
         ) {
-            // Title
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -477,26 +377,20 @@ fun VpnStatusCard(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Statistics Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Today
                 StatisticItem(
                     label = "Today",
                     value = blockedToday,
                     modifier = Modifier.weight(1f)
                 )
-
-                // This Week
                 StatisticItem(
                     label = "This Week",
                     value = blockedThisWeek,
                     modifier = Modifier.weight(1f)
                 )
-
-                // Total
                 StatisticItem(
                     label = "Total",
                     value = blockedTotal,
@@ -506,7 +400,6 @@ fun VpnStatusCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // View History Button
             TextButton(
                 onClick = onViewHistory,
                 modifier = Modifier.fillMaxWidth()
@@ -526,11 +419,6 @@ fun VpnStatusCard(
     }
 }
 
-/**
- * Statistic Item Component
- *
- * Individual statistic display.
- */
 @Composable
 fun StatisticItem(
     label: String,
@@ -560,12 +448,6 @@ fun StatisticItem(
     }
 }
 
-/**
- * Daily Check-In Button Component
- *
- * Button to navigate to daily check-in screen.
- * Research shows daily check-ins improve accountability.
- */
 @Composable
 fun DailyCheckInButton(onClick: () -> Unit) {
     Button(
@@ -600,4 +482,3 @@ fun DailyCheckInButton(onClick: () -> Unit) {
         }
     }
 }
-
